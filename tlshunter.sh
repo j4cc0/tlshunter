@@ -95,11 +95,11 @@ usage() {
 	Final result is an overview of TLS versions used per host,ip and port-number, as well as indicators for
 	which hosts are capable of post quantum secure communication and which are not.
 
-	-T testssl maximum connect timeout. Default: $TESTSSL_TIMEOUT
-	-m testssl maximum number of forked processes. Default: $MAX_PARALLEL
-	-d debugging. Use 1-3. 3 is very verbose. Default: empty.
-	-o nmap options you may need. Use quotes, for example: -o '--scan-delay=1 --max-rate=10 --max-hostgroup=5'
-	-t testssl options you may need. Use quotes, for example: -t '--sneaky'
+	-T testssl maximum connect timeout. Default: $TESTSSL_TIMEOUT  
+	-m testssl maximum number of forked processes. Default: $MAX_PARALLEL  
+	-d debugging. Use 1-3. 3 is very verbose. Default: empty.  
+	-o nmap options you may need. Use quotes, for example: -o '--scan-delay=1 --max-rate=10 --max-hostgroup=5'  
+	-t testssl options you may need. Use quotes, for example: -t '--sneaky'  
 
 	NOTE: Passing invalid nmap- or testssl-options can potentially break scanning. When in doubt, use -d 1 to enable debugging.
 	${EOC}
@@ -119,8 +119,7 @@ colors() {
 		BLUE=""
 		PURPLE=""
 		EOC=""
-		# This is for testssl
-		export TERM_WIDTH=132
+		export TERM_WIDTH=132 # This is for testssl
 		rv=1
 	fi
 	return $rv
