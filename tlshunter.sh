@@ -83,7 +83,7 @@ banner() {
 
 usage() {
 	echo -e "$(cat <<-___EOF___
-	${GREEN}${SCRIPT}${EOC} [-n] [-h] [-o nmap-options] ${YELLOW}<file-containing-hostnames> <file-containing-port-numbers> [output-directory]${EOC}
+	${GREEN}${SCRIPT}${EOC} [-n] [-h] [-d 1-3] [-o nmap-options] [-t testssl-options] ${YELLOW}<file-containing-hostnames> <file-containing-port-numbers> [output-directory]${EOC}
 
 	Scan all hosts from ${YELLOW}file-containing-hostnames${EOC} on ports as specified in ${YELLOW}file-containing-port-numbers${EOC}
 	for TLS details using ${RED}nmap${EOC} and ${RED}testssl.sh${EOC}. Resulting output is stored in ${YELLOW}output-directory${EOC}.
@@ -91,6 +91,8 @@ usage() {
 	The CSV file from testssl is used to build a ${RED}sqlite3${EOC} database, containing all TLS details.
 	Final result is an overview of TLS versions used per host,ip and port-number, as well as indicators for
 	which hosts are capable of post quantum secure communication and which are not.
+
+	NOTE: Passing invalid nmap- or testssl options can potentially break scanning. When in doubt, use -d to enable debugging.
 	${EOC}
 	___EOF___
 	)"
@@ -267,10 +269,10 @@ if [ ! -r "$CSVFILE" -o "$TESTSSLFILE" -nt "$CSVFILE" ]; then
 	touch "$CSVFILE" || \
 		die "Failed to write ${CSVFILE}."
 	if [ "x${DEBUG}x" != "xx" ]; then
-		$TESTSSL $TESTSSLOPTS -q --openssl-timeout 5 --connect-timeout 5 --parallel --logfile "$MYOUTDIR" --overwrite --csvfile "$CSVFILE" -iL "$TESTSSLFILE"
+		$TESTSSL $TESTSSLOPTS -q --warnings off --openssl-timeout 5 --connect-timeout 5 --parallel --logfile "$MYOUTDIR" --overwrite --csvfile "$CSVFILE" -iL "$TESTSSLFILE"
 	else
 		note "Running testssl on available hosts and ports. This may take a while...."
-		$TESTSSL $TESTSSLOPTS -q --openssl-timeout 5 --connect-timeout 5 --parallel --logfile "$MYOUTDIR" --overwrite --csvfile "$CSVFILE" -iL "$TESTSSLFILE" &>/dev/null &
+		$TESTSSL $TESTSSLOPTS -q --warnings off --openssl-timeout 5 --connect-timeout 5 --parallel --logfile "$MYOUTDIR" --overwrite --csvfile "$CSVFILE" -iL "$TESTSSLFILE" &>/dev/null &
 		waitforpid "$!"
 	fi
 else
