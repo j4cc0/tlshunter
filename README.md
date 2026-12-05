@@ -16,10 +16,10 @@ Final result is an overview of TLS versions used per host,ip and port-number, as
 which hosts are capable of post quantum secure communication and which are not.
 
 -T testssl maximum connect timeout. Default: 5  
--m testssl maximum number of forked processes. Default: 20  
--d debugging. Use 1-3. 3 is very verbose. Default: empty.
--o nmap options you may need. Use quotes, for example: -o '--scan-delay=1 --max-rate=10 --max-hostgroup=5'
--t testssl options you may need. Use quotes, for example: -t '--sneaky'
+-m testssl maximum number of forked processes. Default: 20   
+-d debugging. Use 1-3. 3 is very verbose. Default: empty.  
+-o nmap options you may need. Use quotes, for example: -o '--scan-delay=1 --max-rate=10 --max-hostgroup=5'  
+-t testssl options you may need. Use quotes, for example: -t '--sneaky'  
 
 NOTE: Passing invalid nmap- or testssl-options can potentially break scanning. When in doubt, use -d 1 to enable debugging.
 
