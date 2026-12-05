@@ -12,6 +12,9 @@ SCRIPT="$(basename ${0%.sh})"
 TLSHUNTERDIR=$(dirname $(readlink -f "$0"))
 SQLFILE="${TLSHUNTERDIR}/${SCRIPT}.sql"
 
+TESTSSL_TIMEOUT="5"
+export MAX_PARALLEL="20" # This one is used by testssl
+
 RED="\e[0;31m"
 GREEN="\e[0;32m"
 YELLOW="\e[0;33m"
@@ -83,7 +86,7 @@ banner() {
 
 usage() {
 	echo -e "$(cat <<-___EOF___
-	${GREEN}${SCRIPT}${EOC} [-n] [-h] [-d 1-3] [-o nmap-options] [-t testssl-options] ${YELLOW}<file-containing-hostnames> <file-containing-port-numbers> [output-directory]${EOC}
+	${GREEN}${SCRIPT}${EOC} [-n] [-h] [-T 2-30] [-m 1-100] [-d 1-3] [-o nmap-options] [-t testssl-options] ${YELLOW}<file-containing-hostnames> <file-containing-port-numbers> [output-directory]${EOC}
 
 	Scan all hosts from ${YELLOW}file-containing-hostnames${EOC} on ports as specified in ${YELLOW}file-containing-port-numbers${EOC}
 	for TLS details using ${RED}nmap${EOC} and ${RED}testssl.sh${EOC}. Resulting output is stored in ${YELLOW}output-directory${EOC}.
@@ -92,7 +95,13 @@ usage() {
 	Final result is an overview of TLS versions used per host,ip and port-number, as well as indicators for
 	which hosts are capable of post quantum secure communication and which are not.
 
-	NOTE: Passing invalid nmap- or testssl options can potentially break scanning. When in doubt, use -d to enable debugging.
+	-T testssl maximum connect timeout. Default: $TESTSSL_TIMEOUT
+	-m testssl maximum number of forked processes. Default: $MAX_PARRALLEL
+	-d debugging. Default: empty.
+	-o nmap options you may need. Use quotes, for example: -o '--scan-delay=1 --max-rate=10 --max-hostgroup=5'
+	-t testssl options you may need. Use quotes, for example: -t '--sneaky'
+
+	NOTE: Passing invalid nmap- or testssl-options can potentially break scanning. When in doubt, use -d to enable debugging.
 	${EOC}
 	___EOF___
 	)"
@@ -110,6 +119,8 @@ colors() {
 		BLUE=""
 		PURPLE=""
 		EOC=""
+		# This is for testssl
+		export TERM_WIDTH=132
 		rv=1
 	fi
 	return $rv
@@ -142,9 +153,16 @@ waitforpid() {
 
 # -- Parameter parsing
 
-while getopts t:d:o:hn param
+while getopts T:m:t:d:o:hn param
 do
 	case $param in
+	T)
+		TESTSSL_TIMEOUT="${OPTARG}"
+		;;
+	m)
+		# This is the maximum number of forked testssl processes. Defaults to 20.
+		export MAX_PARALLEL="${OPTARG}"
+		;;
 	t)
 		TESTSSLOPTS="${OPTARG}"
 		;;
@@ -269,10 +287,10 @@ if [ ! -r "$CSVFILE" -o "$TESTSSLFILE" -nt "$CSVFILE" ]; then
 	touch "$CSVFILE" || \
 		die "Failed to write ${CSVFILE}."
 	if [ "x${DEBUG}x" != "xx" ]; then
-		$TESTSSL $TESTSSLOPTS -q --warnings off --openssl-timeout 5 --connect-timeout 5 --parallel --logfile "$MYOUTDIR" --overwrite --csvfile "$CSVFILE" -iL "$TESTSSLFILE"
+		$TESTSSL $TESTSSLOPTS -q --warnings off --openssl-timeout "$TESTSSL_TIMEOUT" --connect-timeout "$TESTSSL_TIMEOUT" --parallel --logfile "$MYOUTDIR" --overwrite --csvfile "$CSVFILE" -iL "$TESTSSLFILE"
 	else
 		note "Running testssl on available hosts and ports. This may take a while...."
-		$TESTSSL $TESTSSLOPTS -q --warnings off --openssl-timeout 5 --connect-timeout 5 --parallel --logfile "$MYOUTDIR" --overwrite --csvfile "$CSVFILE" -iL "$TESTSSLFILE" &>/dev/null &
+		$TESTSSL $TESTSSLOPTS -q --warnings off --openssl-timeout "$TESTSSL_TIMEOUT" --connect-timeout "$TESTSSL_TIMEOUT" --parallel --logfile "$MYOUTDIR" --overwrite --csvfile "$CSVFILE" -iL "$TESTSSLFILE" &>/dev/null &
 		waitforpid "$!"
 	fi
 else
