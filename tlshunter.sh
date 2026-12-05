@@ -96,7 +96,7 @@ usage() {
 	which hosts are capable of post quantum secure communication and which are not.
 
 	-T testssl maximum connect timeout. Default: $TESTSSL_TIMEOUT
-	-m testssl maximum number of forked processes. Default: $MAX_PARRALLEL
+	-m testssl maximum number of forked processes. Default: $MAX_PARALLEL
 	-d debugging. Default: empty.
 	-o nmap options you may need. Use quotes, for example: -o '--scan-delay=1 --max-rate=10 --max-hostgroup=5'
 	-t testssl options you may need. Use quotes, for example: -t '--sneaky'
