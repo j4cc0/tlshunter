@@ -23,67 +23,6 @@ COLOR=("$RED" "$GREEN" "$YELLOW" "$BLUE" "$PURPLE")
 
 ONTTY="$(tty -s && echo 'YES' || echo '')"
 
-# -- Parameter parsing
-
-if [ "x${1}x" = "x-nx" -o "x{$1}x" = "x--no-colorx" ]; then
-	# Pretend that you're not on a tty if you don't want colors in output.
-	ONTTY=""
-	shift
-fi
-
-if [ "x${ONTTY}x" = "xx" ]; then
-	# Disable all colors if you're not on a tty.
-	COLOR=()
-	RED=""
-	GREEN=""
-	YELLOW=""
-	BLUE=""
-	PURPLE=""
-	EOC=""
-fi
-
-if [ "x${ONTTY}x" != "xx" ]; then
-	# We're on a tty
-	echo -e "$(cat <<-___EOF___
-	${GREEN}┌──────────────────────────────────────┐${EOC}
-	${YELLOW}│░▀█▀░█░░░█▀▀░█░█░█░█░█▀█░▀█▀░█▀▀░█▀▄░░│${EOC}
-	${RED}│░░█░░█░░░▀▀█░█▀█░█░█░█░█░░█░░█▀▀░█▀▄░░│${EOC}
-	${YELLOW}│░░▀░░▀▀▀░▀▀▀░▀░▀░▀▀▀░▀░▀░░▀░░▀▀▀░▀░▀░░│${EOC}
-	${GREEN}└──────────────────────────────────────┘${EOC}
-	${EOC}
-	___EOF___
-	)"
-fi
-
-if [ "x${1}x" = "x-hx" -o "x${1}x" = "x--helpx" ]; then
-	echo -e "$(cat <<-___EOF___
-	${GREEN}${SCRIPT}${EOC} [-n|--no-color] [-h|--help] ${YELLOW}<file-containing-hostnames> <file-containing-port-numbers> [output-directory]${EOC}
-
-	Scan all hosts from ${YELLOW}file-containing-hostnames${EOC} on ports as specified in ${YELLOW}file-containing-port-numbers${EOC}
-	for TLS details using ${RED}nmap${EOC} and ${RED}testssl.sh${EOC}. Resulting output is stored in ${YELLOW}output-directory${EOC}.
-
-	The CSV file from testssl is used to build a ${RED}sqlite3${EOC} database, containing all TLS details.
-	Final result is an overview of TLS versions used per host,ip and port-number, as well as indicators for
-	which hosts are capable of post quantum secure communication and which are not.
-	${EOC}
-	___EOF___
-	)"
-	exit 0
-fi
-
-NETFILE="${1:-${SCRIPT}-net.conf}"
-PORTFILE="${2:-${SCRIPT}-port.conf}"
-MYOUTDIR="${3:-${SCRIPT}-$(date '+%Y%m%d')}"
-
-# -- Global constants
-
-CSVFILE="${MYOUTDIR}/${SCRIPT}.csv"
-DBFILE="${MYOUTDIR}/${SCRIPT}.db"
-DBLATEST="latest-${SCRIPT}.db"
-TESTSSLFILE="${MYOUTDIR}/${SCRIPT}-testssl"
-NMAPBASEFN="${MYOUTDIR}/${SCRIPT}-nmap"
-NMAPRESULTFILE="${NMAPBASEFN}.nmap"
-
 # -- Functions
 
 warn() {
@@ -127,6 +66,53 @@ note() {
 	return 0
 }
 
+banner() {
+	if [ "x${ONTTY}x" != "xx" ]; then
+		# We're on a tty
+		echo -e "$(cat <<-___EOF___
+		${GREEN}┌──────────────────────────────────────┐${EOC}
+		${YELLOW}│░▀█▀░█░░░█▀▀░█░█░█░█░█▀█░▀█▀░█▀▀░█▀▄░░│${EOC}
+		${RED}│░░█░░█░░░▀▀█░█▀█░█░█░█░█░░█░░█▀▀░█▀▄░░│${EOC}
+		${YELLOW}│░░▀░░▀▀▀░▀▀▀░▀░▀░▀▀▀░▀░▀░░▀░░▀▀▀░▀░▀░░│${EOC}
+		${GREEN}└──────────────────────────────────────┘${EOC}
+		${EOC}
+		___EOF___
+		)"
+	fi
+}
+
+usage() {
+	echo -e "$(cat <<-___EOF___
+	${GREEN}${SCRIPT}${EOC} [-n|--no-color] [-h|--help] ${YELLOW}<file-containing-hostnames> <file-containing-port-numbers> [output-directory]${EOC}
+
+	Scan all hosts from ${YELLOW}file-containing-hostnames${EOC} on ports as specified in ${YELLOW}file-containing-port-numbers${EOC}
+	for TLS details using ${RED}nmap${EOC} and ${RED}testssl.sh${EOC}. Resulting output is stored in ${YELLOW}output-directory${EOC}.
+
+	The CSV file from testssl is used to build a ${RED}sqlite3${EOC} database, containing all TLS details.
+	Final result is an overview of TLS versions used per host,ip and port-number, as well as indicators for
+	which hosts are capable of post quantum secure communication and which are not.
+	${EOC}
+	___EOF___
+	)"
+	return 0
+}
+
+colors() {
+	rv=0
+	if [ "x${ONTTY}x" = "xx" ]; then
+		# Disable all colors if you're not on a tty.
+		COLOR=()
+		RED=""
+		GREEN=""
+		YELLOW=""
+		BLUE=""
+		PURPLE=""
+		EOC=""
+		rv=1
+	fi
+	return $rv
+}
+
 waitforpid() {
 	if [ "$#" -ne 1 ]; then
 		die "Internal error. No pid specified."
@@ -151,6 +137,45 @@ waitforpid() {
 	printf "\r"
 	return 0
 }
+
+# -- Parameter parsing
+
+while getopts hn param
+do
+	case $param in
+	h)
+		colors
+		banner
+		usage
+		exit 0
+		;;
+	n)
+		ONTTY=""
+		;;
+	*)
+		die "$param -- Not implemented. Use -h for help"
+		;;
+	esac
+done
+shift $((OPTIND - 1))
+
+colors
+banner
+
+# -- Configuration file and output directory
+
+NETFILE="${1:-${SCRIPT}-net.conf}"
+PORTFILE="${2:-${SCRIPT}-port.conf}"
+MYOUTDIR="${3:-${SCRIPT}-$(date '+%Y%m%d')}"
+
+# -- Global constants
+
+CSVFILE="${MYOUTDIR}/${SCRIPT}.csv"
+DBFILE="${MYOUTDIR}/${SCRIPT}.db"
+DBLATEST="latest-${SCRIPT}.db"
+TESTSSLFILE="${MYOUTDIR}/${SCRIPT}-testssl"
+NMAPBASEFN="${MYOUTDIR}/${SCRIPT}-nmap"
+NMAPRESULTFILE="${NMAPBASEFN}.nmap"
 
 # -- Sanity checks
 
