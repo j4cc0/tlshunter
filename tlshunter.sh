@@ -140,9 +140,12 @@ waitforpid() {
 
 # -- Parameter parsing
 
-while getopts d:o:hn param
+while getopts t:d:o:hn param
 do
 	case $param in
+	t)
+		TESTSSLOPTS="${OPTARG}"
+		;;
 	d)
 		DEBUG="${OPTARG}"
 		;;
@@ -211,10 +214,10 @@ note "$(date) -- $SCRIPT has started."
 if [ ! -r "$NMAPRESULTFILE" -o "$NETFILE" -nt "$NMAPRESULTFILE" -o "$PORTFILE" -nt "$NMAPRESULTFILE" ]; then
 	# Only scan if there's no scan results, or there's a newer version of either -net or -port configuration
 	if [ "x${DEBUG}x" != "xx" ]; then
-		nmap -iL "$NETFILE" -p "$PORTS" -sT -oA "$NMAPBASEFN" "$NMAPOPTS"
+		nmap -iL "$NETFILE" -p "$PORTS" -sT -oA "$NMAPBASEFN" $NMAPOPTS
 	else
 		note "Running nmap to verify open ports and host availability. This may take a while...."
-		nmap -iL "$NETFILE" -p "$PORTS" -sT -oA "$NMAPBASEFN" "$NMAPOPTS" &>/dev/null &
+		nmap -iL "$NETFILE" -p "$PORTS" -sT -oA "$NMAPBASEFN" $NMAPOPTS &>/dev/null &
 		waitforpid "$!"
 	fi
 else
@@ -264,10 +267,10 @@ if [ ! -r "$CSVFILE" -o "$TESTSSLFILE" -nt "$CSVFILE" ]; then
 	touch "$CSVFILE" || \
 		die "Failed to write ${CSVFILE}."
 	if [ "x${DEBUG}x" != "xx" ]; then
-		$TESTSSL -q --openssl-timeout 5 --connect-timeout 5 --parallel --logfile "$MYOUTDIR" --overwrite --csvfile "$CSVFILE" -iL "$TESTSSLFILE"
+		$TESTSSL $TESTSSLOPTS -q --openssl-timeout 5 --connect-timeout 5 --parallel --logfile "$MYOUTDIR" --overwrite --csvfile "$CSVFILE" -iL "$TESTSSLFILE"
 	else
 		note "Running testssl on available hosts and ports. This may take a while...."
-		$TESTSSL -q --openssl-timeout 5 --connect-timeout 5 --parallel --logfile "$MYOUTDIR" --overwrite --csvfile "$CSVFILE" -iL "$TESTSSLFILE" &>/dev/null &
+		$TESTSSL $TESTSSLOPTS -q --openssl-timeout 5 --connect-timeout 5 --parallel --logfile "$MYOUTDIR" --overwrite --csvfile "$CSVFILE" -iL "$TESTSSLFILE" &>/dev/null &
 		waitforpid "$!"
 	fi
 else
