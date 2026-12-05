@@ -83,7 +83,7 @@ banner() {
 
 usage() {
 	echo -e "$(cat <<-___EOF___
-	${GREEN}${SCRIPT}${EOC} [-n|--no-color] [-h|--help] ${YELLOW}<file-containing-hostnames> <file-containing-port-numbers> [output-directory]${EOC}
+	${GREEN}${SCRIPT}${EOC} [-n] [-h] [-o nmap-options] ${YELLOW}<file-containing-hostnames> <file-containing-port-numbers> [output-directory]${EOC}
 
 	Scan all hosts from ${YELLOW}file-containing-hostnames${EOC} on ports as specified in ${YELLOW}file-containing-port-numbers${EOC}
 	for TLS details using ${RED}nmap${EOC} and ${RED}testssl.sh${EOC}. Resulting output is stored in ${YELLOW}output-directory${EOC}.
@@ -140,9 +140,15 @@ waitforpid() {
 
 # -- Parameter parsing
 
-while getopts hn param
+while getopts d:o:hn param
 do
 	case $param in
+	d)
+		DEBUG="${OPTARG}"
+		;;
+	o)
+		NMAPOPTS="${OPTARG}"
+		;;
 	h)
 		colors
 		banner
@@ -205,10 +211,10 @@ note "$(date) -- $SCRIPT has started."
 if [ ! -r "$NMAPRESULTFILE" -o "$NETFILE" -nt "$NMAPRESULTFILE" -o "$PORTFILE" -nt "$NMAPRESULTFILE" ]; then
 	# Only scan if there's no scan results, or there's a newer version of either -net or -port configuration
 	if [ "x${DEBUG}x" != "xx" ]; then
-		nmap -iL "$NETFILE" -p "$PORTS" -sT -oA "$NMAPBASEFN"
+		nmap -iL "$NETFILE" -p "$PORTS" -sT -oA "$NMAPBASEFN" "$NMAPOPTS"
 	else
 		note "Running nmap to verify open ports and host availability. This may take a while...."
-		nmap -iL "$NETFILE" -p "$PORTS" -sT -oA "$NMAPBASEFN" &>/dev/null &
+		nmap -iL "$NETFILE" -p "$PORTS" -sT -oA "$NMAPBASEFN" "$NMAPOPTS" &>/dev/null &
 		waitforpid "$!"
 	fi
 else
