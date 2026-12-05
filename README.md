@@ -6,7 +6,7 @@ Wrapper around nmap and testssl to scan for SSL/TLS details and store them in a 
 
 ## Usage
 
-`tlshunter [-n] [-h] [-d 1-3] [-o nmap-options] [-t testssl-options] <file-containing-hostnames> <file-containing-port-numbers> [output-directory]`
+`tlshunter [-n] [-h] [-T 2-30] [-m 1-100] [-d 1-3] [-o nmap-options] [-t testssl-options] <file-containing-hostnames> <file-containing-port-numbers> [output-directory]`
 
 Scan all hosts from `file-containing-hostnames` on ports as specified in `file-containing-port-numbers`
 for TLS details using nmap and testssl.sh. Resulting output is stored in `output-directory`.
@@ -14,6 +14,12 @@ for TLS details using nmap and testssl.sh. Resulting output is stored in `output
 The CSV file from testssl is used to build a sqlite3 database, containing all TLS details.
 Final result is an overview of TLS versions used per host,ip and port-number, as well as indicators for
 which hosts are capable of post quantum secure communication and which are not.
+
+-T testssl maximum connect timeout. Default: 5
+-m testssl maximum number of forked processes. Default: 20
+-d debugging. Default: empty.
+-o nmap options you may need. Use quotes, for example: -o '--scan-delay=1 --max-rate=10 --max-hostgroup=5'
+-t testssl options you may need. Use quotes, for example: -t '--sneaky'
 
 NOTE: Passing invalid nmap- or testssl-options can potentially break scanning. When in doubt, use -d to enable debugging.
 
