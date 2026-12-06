@@ -14,7 +14,7 @@ TLSHUNTERDIR=$(dirname $(readlink -f "$0"))
 SQLFILE="${TLSHUNTERDIR}/${SCRIPT}.sql"
 
 TESTSSL_TIMEOUT="5"
-export MAX_PARALLEL="3" # This one is used by testssl
+export MAX_PARALLEL="3" # This one is used by testssl. Normally this defaults to 20, but may cause quite some load. Be gentle.
 
 RED="\e[0;31m"
 GREEN="\e[0;32m"
@@ -89,15 +89,14 @@ usage() {
 	echo -e "$(cat <<-___EOF___
 	${GREEN}${SCRIPT}${EOC} [-nhB] [-T 2-30] [-m 1-100] [-d 1-3] [-o nmap-options] [-t testssl-options] ${YELLOW}<file-containing-hostnames> <file-containing-port-numbers> [output-directory]${EOC}
 
-	Scan all hosts from ${YELLOW}file-containing-hostnames${EOC} on ports as specified in ${YELLOW}file-containing-port-numbers${EOC}
-	for TLS details using ${RED}nmap${EOC} and ${RED}testssl.sh${EOC}. Resulting output is stored in ${YELLOW}output-directory${EOC}.
+	Scan all hosts from ${YELLOW}file-containing-hostnames${EOC} on ports as specified in ${YELLOW}file-containing-port-numbers${EOC}  
+	for TLS details using ${RED}nmap${EOC} and ${RED}testssl.sh${EOC}. Resulting output is stored in ${YELLOW}output-directory${EOC}.  
 
-	The CSV file from testssl is used to build a ${RED}sqlite3${EOC} database, containing all TLS details.
-	Final result is an overview of TLS versions used per host,ip and port-number, as well as indicators for
-	which hosts are capable of post quantum secure communication and which are not.
+	The CSV file from testssl is used to build a ${RED}sqlite3${EOC} database, containing all TLS details.  
+	Final result is an overview of TLS versions used per host,ip and port-number, as well as indicators for  
+	which hosts are capable of post quantum secure communication and which are not.  
 
-	-B Bypass portscan. If you have a config prepped and ready and don't need any ports scanned.  
-	   This requires your config to comply to testssl's format.    
+	-B Bypass portscan. If you have a testssl configuration prepared and ready and don't need any target ports scanned. This requires your configuration to comply to testssl's format.    
 	-T testssl maximum connect timeout. Default: $TESTSSL_TIMEOUT   
 	-m testssl maximum number of forked processes. Default: $MAX_PARALLEL  
 	-d debugging. Use 1-3. 3 is very verbose. Default: empty.  
@@ -270,25 +269,29 @@ note "$(date) -- $SCRIPT checking prerequisites."
 debug "---->[ $SCRIPT debugging is ON ]<----"
 
 required "$TESTSSL" nmap sqlite3
-mustread "$NETFILE" "$PORTFILE" "$SQLFILE"
+mustread "$NETFILE" "$SQLFILE"
+
+if [ "x${PORTSCAN}x" != "xx" ]; then
+	mustread "$PORTFILE"
+	PORTS="$(sed 's/#.*$//' $PORTFILE | xargs echo | sed 's/ /,/g')"
+	if [ "x${PORTS}x" = "xx" ]; then
+		warn "No ports were defined. Assuming ALL ports."
+		PORTS="-"
+	fi
+fi
 
 mkdir -p "$MYOUTDIR" && \
 	note "Output is in $MYOUTDIR" || \
 	die "Failed to create $MYOUTDIR"
 
-PORTS="$(sed 's/#.*$//' $PORTFILE | xargs echo | sed 's/ /,/g')"
-if [ "x${PORTS}x" = "xx" ]; then
-	warn "No ports were defined. Assuming ALL ports."
-	PORTS="-"
-fi
-
 # -- Main
 
 note "$(date) -- $SCRIPT has started."
 
-if [ "x${PORTSCAN}x" = "YES" ]; then
+if [ "x${PORTSCAN}x" != "xx" ]; then
 	portscan
 else
+	note "Portscanning is DISABLED."
 	cp "$NETFILE" "$TESTSSLFILE"
 fi
 
