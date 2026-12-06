@@ -126,4 +126,19 @@ where base_id in ('cert_commonName','cert_subjectAltName','cert_notBefore','cert
 		'cert_serialNumber','cert_fingerprintSHA256')
 group by "fqdn/ip", port, cert_nr;
 
+create view if not exists cert_expiry as select
+	`fqdn/ip`,
+	port,
+	cert_commonName,
+	cert_subjectAltName,
+	cert_caIssuers,
+	cert_signatureAlgorithm,
+	cert_keySize,
+	cert_notBefore,
+	cert_notAfter,
+	cast( (printf('%16.2f', julianday(cert_notAfter) - julianday(cert_notBefore))) as decimal ) as cert_validfordays,
+	cast( (printf('%16.2f', julianday(cert_notAfter) - julianday(date()))) as decimal ) as cert_expireswithindays
+from cert_info
+where cert_expireswithindays < 7;
+
 
