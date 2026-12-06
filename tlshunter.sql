@@ -21,6 +21,7 @@ from testssl where
 group by `fqdn/ip`, host, ip, port, cipherspec, tls_ver, hexcode, ossl_cipher, kx, enc, strength, tls_cipher
 order by `fqdn/ip`;
 
+-- The following needs to be revised/rewritten. Performance is horrible.
 create view if not exists pq_unsafe_hosts ( `fqdn/ip:port`, `fqdn/ip`, host, ip, port ) as select 
 	tls_details.`fqdn/ip:port` as `fqdn/ip:port`,
 	tls_details.`fqdn/ip` as `fqdn/ip`,
