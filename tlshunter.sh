@@ -374,6 +374,9 @@ echo "select * from testssl where finding like 'VULNERABLE%';" | sqlite3 "$DBFIL
 note "Certificate expiry:"
 echo "select \`fqdn/ip\`, port, cert_commonName, cert_subjectAltName, cert_caIssuers, cert_signatureAlgorithm, cert_keySize, cert_notBefore, cert_notAfter, printf('%16.2f', julianday(cert_notAfter) - julianday(cert_notBefore)) as cert_validfordays, printf('%16.2f', julianday(cert_notAfter) - julianday(date())) as cert_expireswithindays from cert_info;" | sqlite3 "$DBFILE"
 
+note "(Soon) expired certificates:"
+echo "select * from cert_expiry;" | sqlite3 "$DBFILE"
+
 note "TLS versions found on the following hosts:"
 echo "select host,ip,port,tls_ver from all_tls_ver;" | sqlite3 "$DBFILE"
 
