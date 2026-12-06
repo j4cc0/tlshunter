@@ -7,13 +7,14 @@
 
 TESTSSL="testssl" # On some platforms it's called testssl.sh
 export DEBUG="" # Disabled when empty. Any other value will switch debugging on, NOTE: testssl itself uses this too (values 1-3)!
+PORTSCAN="YES" # Perform a port scan to establish what ports to scan with testssl. 
 
 SCRIPT="$(basename ${0%.sh})"
 TLSHUNTERDIR=$(dirname $(readlink -f "$0"))
 SQLFILE="${TLSHUNTERDIR}/${SCRIPT}.sql"
 
 TESTSSL_TIMEOUT="5"
-export MAX_PARALLEL="20" # This one is used by testssl
+export MAX_PARALLEL="3" # This one is used by testssl
 
 RED="\e[0;31m"
 GREEN="\e[0;32m"
@@ -86,7 +87,7 @@ banner() {
 
 usage() {
 	echo -e "$(cat <<-___EOF___
-	${GREEN}${SCRIPT}${EOC} [-n] [-h] [-T 2-30] [-m 1-100] [-d 1-3] [-o nmap-options] [-t testssl-options] ${YELLOW}<file-containing-hostnames> <file-containing-port-numbers> [output-directory]${EOC}
+	${GREEN}${SCRIPT}${EOC} [-nhB] [-T 2-30] [-m 1-100] [-d 1-3] [-o nmap-options] [-t testssl-options] ${YELLOW}<file-containing-hostnames> <file-containing-port-numbers> [output-directory]${EOC}
 
 	Scan all hosts from ${YELLOW}file-containing-hostnames${EOC} on ports as specified in ${YELLOW}file-containing-port-numbers${EOC}
 	for TLS details using ${RED}nmap${EOC} and ${RED}testssl.sh${EOC}. Resulting output is stored in ${YELLOW}output-directory${EOC}.
@@ -95,11 +96,13 @@ usage() {
 	Final result is an overview of TLS versions used per host,ip and port-number, as well as indicators for
 	which hosts are capable of post quantum secure communication and which are not.
 
-	-T testssl maximum connect timeout. Default: $TESTSSL_TIMEOUT  
+	-B Bypass portscan. If you have a config prepped and ready and don't need any ports scanned.  
+	   This requires your config to comply to testssl's format.    
+	-T testssl maximum connect timeout. Default: $TESTSSL_TIMEOUT   
 	-m testssl maximum number of forked processes. Default: $MAX_PARALLEL  
 	-d debugging. Use 1-3. 3 is very verbose. Default: empty.  
 	-o nmap options you may need. Use quotes, for example: -o '--scan-delay=1 --max-rate=10 --max-hostgroup=5'  
-	-t testssl options you may need. Use quotes, for example: -t '--sneaky'  
+	-t testssl options you may need. Use quotes, for example: -t '--sneaky'   
 
 	NOTE: Passing invalid nmap- or testssl-options can potentially break scanning. When in doubt, use -d 1 to enable debugging.
 	${EOC}
@@ -150,11 +153,66 @@ waitforpid() {
 	return 0
 }
 
+portscan() {
+	# Make a list of systems that respond to the ports
+	if [ ! -r "$NMAPRESULTFILE" -o "$NETFILE" -nt "$NMAPRESULTFILE" -o "$PORTFILE" -nt "$NMAPRESULTFILE" ]; then
+		# Only scan if there's no scan results, or there's a newer version of either -net or -port configuration
+		if [ "x${DEBUG}x" != "xx" ]; then
+			nmap -iL "$NETFILE" -p "$PORTS" -sT -oA "$NMAPBASEFN" $NMAPOPTS
+		else
+			note "Running nmap to verify open ports and host availability. This may take a while...."
+			nmap -iL "$NETFILE" -p "$PORTS" -sT -oA "$NMAPBASEFN" $NMAPOPTS &>/dev/null &
+			waitforpid "$!"
+		fi
+	else
+		warn "$NMAPRESULTFILE already exists. Skipping scan."
+		return 1
+	fi
+	#  Write a testssl.sh "iL" file for testssl.sh to devour
+	mustread "$NMAPRESULTFILE"
+	if [ ! -r "$TESTSSLFILE" -o "$NMAPRESULTFILE" -nt "$TESTSSLFILE" ]; then
+		note "Constructing testssl configuration..."
+		host=""
+		cat "$NMAPRESULTFILE" | grep -vE 'filtered|closed|^MAC|^PORT|^rDNS|^#.*|^ *$|^Host is|(not scanned)' | sed 's#^Nmap.*for ##;s#/.*$##' | while read line
+		do
+			debug "Parsing: $line"
+			ishost="$(echo $line | grep '\.' | sed 's/ .*$//')"
+			if [ "x${ishost}x" != "xx" ]; then
+				debug "Found host: $ishost"
+				host="$ishost"
+				continue
+			fi
+			isport="$(echo $line | grep '^[0-9]*$')"
+			if [ "x${isport}x" != "xx" -a "x${host}x" != "xx" ]; then
+				debug "Found port: $isport"
+				case $isport in
+				25)
+					echo "-t smtp $host:$isport" >> "$TESTSSLFILE"
+					;;
+				*)
+					echo "$host:$isport" >> "$TESTSSLFILE"
+					;;
+				esac
+			else
+				warn "$isport is missing a host!"
+			fi
+		done
+	else
+		warn "$TESTSSLFILE already exists and is current. Skipping."
+		return 2
+	fi
+	return 0
+}
+	
 # -- Parameter parsing
 
-while getopts T:m:t:d:o:hn param
+while getopts BT:m:t:d:o:hn param
 do
 	case $param in
+	B)
+		PORTSCAN=""
+		warn "Portscanning is disabled."
+		;;
 	T)
 		TESTSSL_TIMEOUT="${OPTARG}"
 		;;
@@ -228,57 +286,13 @@ fi
 
 note "$(date) -- $SCRIPT has started."
 
-# 1. Make a list of systems that respond to the ports
-
-if [ ! -r "$NMAPRESULTFILE" -o "$NETFILE" -nt "$NMAPRESULTFILE" -o "$PORTFILE" -nt "$NMAPRESULTFILE" ]; then
-	# Only scan if there's no scan results, or there's a newer version of either -net or -port configuration
-	if [ "x${DEBUG}x" != "xx" ]; then
-		nmap -iL "$NETFILE" -p "$PORTS" -sT -oA "$NMAPBASEFN" $NMAPOPTS
-	else
-		note "Running nmap to verify open ports and host availability. This may take a while...."
-		nmap -iL "$NETFILE" -p "$PORTS" -sT -oA "$NMAPBASEFN" $NMAPOPTS &>/dev/null &
-		waitforpid "$!"
-	fi
+if [ "x${PORTSCAN}x" = "YES" ]; then
+	portscan
 else
-	warn "$NMAPRESULTFILE already exists. Skipping scan."
+	cp "$NETFILE" "$TESTSSLFILE"
 fi
 
-# 2. Write a testssl.sh "iL" file for testssl.sh to devour
-
-mustread "$NMAPRESULTFILE"
-
-if [ ! -r "$TESTSSLFILE" -o "$NMAPRESULTFILE" -nt "$TESTSSLFILE" ]; then
-	note "Constructing testssl configuration..."
-	host=""
-	cat "$NMAPRESULTFILE" | grep -vE 'filtered|closed|^MAC|^PORT|^rDNS|^#.*|^ *$|^Host is|(not scanned)' | sed 's#^Nmap.*for ##;s#/.*$##' | while read line
-	do
-		debug "Parsing: $line"
-		ishost="$(echo $line | grep '\.' | sed 's/ .*$//')"
-		if [ "x${ishost}x" != "xx" ]; then
-			debug "Found host: $ishost"
-			host="$ishost"
-			continue
-		fi
-		isport="$(echo $line | grep '^[0-9]*$')"
-		if [ "x${isport}x" != "xx" -a "x${host}x" != "xx" ]; then
-			debug "Found port: $isport"
-			case $isport in
-			25)
-				echo "-t smtp $host:$isport" >> "$TESTSSLFILE"
-				;;
-			*)
-				echo "$host:$isport" >> "$TESTSSLFILE"
-				;;
-			esac
-		else
-			warn "$isport is missing a host!"
-		fi
-	done
-else
-	warn "$TESTSSLFILE already exists and is current. Skipping."
-fi
-	
-# 3. Make sure testssl.sh outputs CSV files and runs in batch mode (no interaction)
+# Make sure testssl.sh outputs CSV files and runs in batch mode (no interaction)
 
 mustread "$TESTSSLFILE"
 
@@ -296,7 +310,7 @@ else
 	warn "$CSVFILE already exists and is current. Skipping."
 fi
 
-# 4. Let sqlite3 eat all the CSV files into a single database and table
+# Let sqlite3 eat all the CSV files into a single database and table
 
 mustread "$CSVFILE"
 
@@ -327,7 +341,7 @@ else
 	warn "$DBFILE already exists and is current. Skipping."
 fi
 
-# 5. Add view(s) to the database, this is where most of the magic (should) happen
+# Add view(s) to the database, this is where most of the magic (should) happen
 
 mustread "$DBFILE"
 
@@ -338,7 +352,7 @@ if [ "$?" -ne 0 ]; then
 	warn "sqlite3 had no clean exit. Please check ${DBFILE}."
 fi
 
-# 6. Do some queries. Like it's all there
+# Do some queries. Like it's all there
 
 note "[ ${YELLOW}===== ${PURPLE}Just a few demo queries to help you get started${YELLOW} =====${EOC} ]"
 
