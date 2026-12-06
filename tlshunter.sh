@@ -288,10 +288,13 @@ mkdir -p "$MYOUTDIR" && \
 
 note "$(date) -- $SCRIPT has started."
 
+# To scan ports, or to not scan ports...
+
 if [ "x${PORTSCAN}x" != "xx" ]; then
+	note "Proceeding with portscanning."
 	portscan
 else
-	note "Portscanning is DISABLED."
+	note "Copying configuration for testssl."
 	cp "$NETFILE" "$TESTSSLFILE"
 fi
 
