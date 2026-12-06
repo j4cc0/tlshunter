@@ -21,24 +21,31 @@ from testssl where
 group by `fqdn/ip`, host, ip, port, cipherspec, tls_ver, hexcode, ossl_cipher, kx, enc, strength, tls_cipher
 order by `fqdn/ip`;
 
--- The following needs to be revised/rewritten. Performance is horrible.
-create view if not exists pq_unsafe_hosts ( `fqdn/ip:port`, `fqdn/ip`, host, ip, port ) as select 
-	tls_details.`fqdn/ip:port` as `fqdn/ip:port`,
-	tls_details.`fqdn/ip` as `fqdn/ip`,
-	tls_details.host as host,
-	tls_details.ip as ip,
-	tls_details.port as port
-from tls_details, testssl where 
-	testssl.`fqdn/ip` != '/' and tls_details.`fqdn/ip:port` not in (
-	select `fqdn/ip:port` from tls_details, testssl where 
-		testssl.`fqdn/ip` = tls_details.`fqdn/ip` and
-		testssl.port = tls_details.port and
-		testssl.`fqdn/ip` != '/' and 
-		id = 'FS_KEMs' and 
-		finding like '%MLKEM%'
-	group by `fqdn/ip:port` order by `fqdn/ip:port`) 
-group by `fqdn/ip:port`
-order by `fqdn/ip:port`;
+-- This needs further testing:
+CREATE VIEW pq_unsafe_hosts
+  (`fqdn/ip:port`, `fqdn/ip`, host, ip, port) AS
+SELECT
+    d.`fqdn/ip:port`,
+    d.`fqdn/ip`,
+    d.host,
+    d.ip,
+    d.port
+FROM tls_details AS d
+WHERE d.`fqdn/ip` != '/'
+  AND NOT EXISTS (
+        SELECT 1
+        FROM testssl AS t
+        WHERE t.`fqdn/ip` = d.`fqdn/ip`
+          AND t.port      = d.port
+          AND t.id        = 'FS_KEMs'
+          AND t.finding LIKE '%MLKEM%'
+  )
+GROUP BY d.`fqdn/ip:port`;
+
+CREATE INDEX IF NOT EXISTS idx_testssl_fs_kems
+  ON testssl (`fqdn/ip`, port, finding)
+  WHERE id = 'FS_KEMs';
+--
 
 create view if not exists pqs_capable_hosts ( `fqdn/ip:port`, `fqdn/ip`, host, ip, port, fs_kems ) as select 
 	tls_details.`fqdn/ip:port` as `fqdn/ip:port`,
