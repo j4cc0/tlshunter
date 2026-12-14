@@ -395,6 +395,9 @@ echo "select host,ip,port from pq_unsafe_hosts;" | sqlite3 "$DBFILE"
 note "(PQ) Key Encapsulation Mechanisms:"
 echo 'select `fqdn/ip`,port,finding as "KEM" from testssl where id = @FS_KEMs@ and finding <> @No KEMs offered@ order by `fqdn/ip`, port;' | sed "s/@/'/g" | sqlite3 "$DBFILE"
 
+note "Hosts that have TLSv1.2, but do not have TLSv1.3:" 
+echo 'select host,ip,port from all_tls_ver group by `fqdn/ip:port` having count(case when tls_ver = @TLSv1.2@ then 1 end) > 0 and count(case when tls_ver = @TLSv1.3@ then 1 end) = 0;' | sed "s/@/'/g" | sqlite3 "$DBFILE"
+
 note "$(date) -- $SCRIPT done."
 
 exit 0
