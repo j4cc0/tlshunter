@@ -250,7 +250,6 @@ do
 	case $param in
 	B)
 		PORTSCAN=""
-		warn "==> Portscanning is ${RED}DISABLED${EOC} <=="
 		;;
 	W)
 		# This is the maximum number of seconds of a single test. Defaults to 1200s (20 minutes).
@@ -331,6 +330,8 @@ if [ "x${PORTSCAN}x" != "xx" ]; then
 		warn "No ports were defined. Assuming ALL ports."
 		PORTS="-"
 	fi
+else
+	warn "==> Portscanning is ${RED}DISABLED${EOC} <=="
 fi
 
 mkdir -p "$MYOUTDIR" && \
@@ -347,8 +348,13 @@ if [ "x${PORTSCAN}x" != "xx" ]; then
 	note "Proceeding with portscanning."
 	portscan
 else
-	note "Copying configuration for testssl."
-	cp "$NETFILE" "$TESTSSLFILE"
+	if [ "$NETFILE" -nt "$TESTSSLFILE" ]; then
+		note "Copying configuration for testssl."
+		cat "$NETFILE" > "$TESTSSLFILE" || \
+			die "Copying $NETFILE to $TESTSSLFILE had no clean exit."
+	else
+		warn "$TESTSSLFILE is newer than $NETFILE. Skipping."
+	fi
 fi
 
 # Make sure testssl.sh outputs CSV files and runs in batch mode (no interaction)
@@ -405,21 +411,18 @@ if [ "$CSVFILE" -nt "$DBFILE" ]; then
 		retv="$?"
 	fi
 	if [ "$retv" -ne 0 ]; then
+		die "Importing $CSVFILE failed; sqlite3 had no clean exit. Please check ${DBFILE}."
+	fi
+	# Add view(s) to the database, this is where most of the magic (should) happen
+	mustread "$DBFILE"
+	ln -sf "${DBFILE}" "${DBLATEST}" &>/dev/null
+	note "Adding views to the database."
+	cat "$SQLFILE" | sqlite3 "$DBFILE" &>/dev/null
+	if [ "$?" -ne 0 ]; then
 		warn "sqlite3 had no clean exit. Please check ${DBFILE}."
 	fi
 else
 	warn "$DBFILE already exists and is current. Skipping."
-fi
-
-# Add view(s) to the database, this is where most of the magic (should) happen
-
-mustread "$DBFILE"
-
-ln -sf "${DBFILE}" "${DBLATEST}" &>/dev/null
-note "Adding views to the database."
-cat "$SQLFILE" | sqlite3 "$DBFILE" &>/dev/null
-if [ "$?" -ne 0 ]; then
-	warn "sqlite3 had no clean exit. Please check ${DBFILE}."
 fi
 
 # Do some queries. Like it's all there
