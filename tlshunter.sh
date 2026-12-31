@@ -13,8 +13,9 @@ SCRIPT="$(basename ${0%.sh})"
 TLSHUNTERDIR=$(dirname $(readlink -f "$0"))
 SQLFILE="${TLSHUNTERDIR}/${SCRIPT}.sql"
 
-TESTSSL_TIMEOUT="5"
+TESTSSL_TIMEOUT="10"
 export MAX_PARALLEL="3" # This one is used by testssl. Normally this defaults to 20, but may cause quite some load. Be gentle.
+export MAX_WAIT_TEST="1800" # This one is used by testssl. Normally this defauls to 1200, but may cause the scan to be incomplete due to slow responses.
 
 RED="\e[0;31m"
 GREEN="\e[0;32m"
@@ -87,7 +88,7 @@ banner() {
 
 usage() {
 	echo -e "$(cat <<-___EOF___
-	${GREEN}${SCRIPT}${EOC} [-nhB] [-T 2-30] [-m 1-100] [-d 1-3] [-o nmap-options] [-t testssl-options] ${YELLOW}<file-containing-hostnames> <file-containing-port-numbers> [output-directory]${EOC}
+	${GREEN}${SCRIPT}${EOC} [-nhB] [-W 900-3600] [-T 2-30] [-m 1-100] [-d 1-3] [-o nmap-options] [-t testssl-options] ${YELLOW}<file-containing-hostnames> <file-containing-port-numbers>${EOC} [output-directory]  
 
 	Scan all hosts from ${YELLOW}file-containing-hostnames${EOC} on ports as specified in ${YELLOW}file-containing-port-numbers${EOC}  
 	for TLS details using ${RED}nmap${EOC} and ${RED}testssl.sh${EOC}. Resulting output is stored in ${YELLOW}output-directory${EOC}.  
@@ -98,13 +99,14 @@ usage() {
 
 	-B Bypass portscan. If you have a testssl configuration prepared and ready and don't need any target ports scanned. This requires your configuration to comply to testssl's format.    
 	-T testssl maximum connect timeout. Default: $TESTSSL_TIMEOUT   
+	-W testssl maximum seconds a single TLS scan may take. Default: $MAX_WAIT_TEST  
 	-m testssl maximum number of forked processes. Default: $MAX_PARALLEL  
 	-d debugging. Use 1-3. 3 is very verbose. Default: empty.  
 	-o nmap options you may need. Use quotes, for example: -o '--scan-delay=1 --max-rate=10 --max-hostgroup=5'  
 	-t testssl options you may need. Use quotes, for example: -t '--sneaky'   
 
-	NOTE: Passing invalid nmap- or testssl-options can potentially break scanning. When in doubt, use -d 1 to enable debugging.
-	${EOC}
+	> *__NOTE:__*
+	> Passing invalid nmap- or testssl-options can potentially break scanning. When in doubt, use -d 1 to enable debugging.  
 	___EOF___
 	)"
 	return 0
@@ -184,9 +186,47 @@ portscan() {
 			isport="$(echo $line | grep '^[0-9]*$')"
 			if [ "x${isport}x" != "xx" -a "x${host}x" != "xx" ]; then
 				debug "Found port: $isport"
+				# Below is used to test TLS inside a not-TLS-encrypted connection.
+				# TODO: Since there's nmap output, use that instead of hardcoded port-numbers as done below.
 				case $isport in
+				21)
+					echo "-t ftp $host:$isport" >> "$TESTSSLFILE"
+					;;
+				23)
+					echo "-t telnet $host:$isport" >> "$TESTSSLFILE"
+					;;
+				24)
+					echo "-t lmtp $host:$isport" >> "$TESTSSLFILE"
+					;;
 				25)
 					echo "-t smtp $host:$isport" >> "$TESTSSLFILE"
+					;;
+				110)
+					echo "-t pop3 $host:$isport" >> "$TESTSSLFILE"
+					;;
+				143)
+					echo "-t imap $host:$isport" >> "$TESTSSLFILE"
+					;;
+				119)
+					echo "-t nntp $host:$isport" >> "$TESTSSLFILE"
+					;;
+				389)
+					echo "-t ldap $host:$isport" >> "$TESTSSLFILE"
+					;;
+				3306)
+					echo "-t mysql $host:$isport" >> "$TESTSSLFILE"
+					;;
+				4190)
+					echo "-t sieve $host:$isport" >> "$TESTSSLFILE"
+					;;
+				5222|5223)
+					echo "-t xmpp $host:$isport" >> "$TESTSSLFILE"
+					;;
+				5269)
+					echo "-t xmpp-server $host:$isport" >> "$TESTSSLFILE"
+					;;
+				5432)
+					echo "-t postgres $host:$isport" >> "$TESTSSLFILE"
 					;;
 				*)
 					echo "$host:$isport" >> "$TESTSSLFILE"
@@ -205,12 +245,16 @@ portscan() {
 	
 # -- Parameter parsing
 
-while getopts BT:m:t:d:o:hn param
+while getopts BW:T:m:t:d:o:hn param
 do
 	case $param in
 	B)
 		PORTSCAN=""
-		warn "Portscanning is disabled."
+		warn "==> Portscanning is ${RED}DISABLED${EOC} <=="
+		;;
+	W)
+		# This is the maximum number of seconds of a single test. Defaults to 1200s (20 minutes).
+		export MAX_WAIT_TEST="${OPTARG}"
 		;;
 	T)
 		TESTSSL_TIMEOUT="${OPTARG}"
@@ -271,6 +315,15 @@ debug "---->[ $SCRIPT debugging is ON ]<----"
 required "$TESTSSL" nmap sqlite3
 mustread "$NETFILE" "$SQLFILE"
 
+if [ "x${ONTTY}x" != "xx" ]; then
+	# We're on a tty
+	if [ "x${TMUX}x" = "xx" ]; then
+		# We're not inside a tmux session.
+		warn "Tmux is not detected. Continuing in 5 seconds, or hit CTRL-C now."
+	       	read -t 5 dummy
+	fi
+fi	
+
 if [ "x${PORTSCAN}x" != "xx" ]; then
 	mustread "$PORTFILE"
 	PORTS="$(sed 's/#.*$//' $PORTFILE | xargs echo | sed 's/ /,/g')"
@@ -281,7 +334,7 @@ if [ "x${PORTSCAN}x" != "xx" ]; then
 fi
 
 mkdir -p "$MYOUTDIR" && \
-	note "Output is in $MYOUTDIR" || \
+	note "Output is in: ${YELLOW}${MYOUTDIR}${EOC}" || \
 	die "Failed to create $MYOUTDIR"
 
 # -- Main
@@ -320,9 +373,20 @@ fi
 
 mustread "$CSVFILE"
 
-if [ ! -r "$DBFILE" -o "$CSVFILE" -nt "$DBFILE" ]; then
+if [ "$CSVFILE" -nt "$DBFILE" ]; then
+	# If the csv-file is newer or the db-file doesn't exist, start by removing the previous db-file.
+	rm -f "${DBFILE}.PREV" &>/dev/null
+	# Then rename the db-file, if it exists.
+	if [ -r "${DBFILE}" ]; then
+		mv "${DBFILE}" "${DBFILE}.PREV" || \
+			warn "Failed to rename previous $DBFILE to ${DBFILE}.PREV"
+	else
+		note "No database present yet. Creating a new one."
+	fi
+	# Create emtpy file. Stop if that doesn't work.
 	touch "$DBFILE" || \
 		die "Failed to write ${DBFILE}."
+	# Populate the database with the contents of the csv-file.
 	if [ "x${DEBUG}x" != "xx" ]; then
 		debug "Now generating $DBFILE"
 		cat <<-___EOF___ | sqlite3 "$DBFILE"
