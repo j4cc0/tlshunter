@@ -27,6 +27,7 @@ Final result is an overview of TLS versions used per host,ip and port-number, as
 
 Example 1, running without any option:
 
+```
 $ ./tlshunter.sh
 ┌──────────────────────────────────────┐        
 │░▀█▀░█░░░█▀▀░█░█░█░█░█▀█░▀█▀░█▀▀░█▀▄░░│  
@@ -111,6 +112,7 @@ $ ./tlshunter.sh
 ╰────────────┴────────────────┴───────╯  
 [+] Thu Dec 31 12:12:17 PM CET 2026 -- tlshunter done.  
   
+```
 
 > **_NOTE:_**
 > Examples to follow here
